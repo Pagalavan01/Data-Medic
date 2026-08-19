@@ -1,0 +1,68 @@
+{
+  "id": "253b8c52-9608-4284-ab5e-b306f6758f5a",
+  "session_id": "a5b15b58-ed99-40a8-8820-80590ba07bb0",
+  "filename": "example.csv",
+  "created_at": "2026-08-18T08:25:38.112972+00:00",
+  "original_version_id": "5449e35d-b4d8-4373-8ccb-74df2fea2991",
+  "active_version_id": "25b1ecdf-4c84-4d73-9a7e-efe0c5532d03",
+  "versions": [
+    "5449e35d-b4d8-4373-8ccb-74df2fea2991",
+    "25b1ecdf-4c84-4d73-9a7e-efe0c5532d03"
+  ],
+  "cursor": 1,
+  "history": [
+    {
+      "type": "batch_fix",
+      "parameters": {
+        "fixes": [
+          {
+            "action": "remove_duplicates",
+            "selected": true,
+            "parameters": {}
+          },
+          {
+            "action": "drop_empty_columns",
+            "selected": true,
+            "parameters": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "type": "remove_duplicates",
+          "parameters": {},
+          "rows_before": 2,
+          "rows_after": 1,
+          "columns_before": 2,
+          "columns_after": 2,
+          "rows_affected": 1,
+          "columns_affected": 0,
+          "modified_hint": 1
+        },
+        {
+          "type": "drop_empty_columns",
+          "parameters": {},
+          "rows_before": 1,
+          "rows_after": 1,
+          "columns_before": 2,
+          "columns_after": 1,
+          "rows_affected": 0,
+          "columns_affected": 1,
+          "modified_hint": 1
+        }
+      ],
+      "rows_before": 2,
+      "rows_after": 1,
+      "columns_before": 2,
+      "columns_after": 1,
+      "rows_affected": 1,
+      "columns_affected": 1,
+      "modified_hint": 2,
+      "changed_cells": 0,
+      "unchanged_rows": 1,
+      "id": "17fc1f1c-7aa5-462e-a33d-aff2599d13e1",
+      "version_id": "25b1ecdf-4c84-4d73-9a7e-efe0c5532d03",
+      "timestamp": "2026-08-18T08:25:38.123017+00:00"
+    }
+  ]
+}
