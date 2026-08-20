@@ -58,10 +58,18 @@ def validate_jwt(authorization: Optional[str]) -> str:
             matching_key = jwks["keys"][0]
         if matching_key is None:
             raise HTTPException(401, "No matching public key found for JWT.")
+        # Use only the algorithm declared by the matched key.
+        # This keeps the allowed-alg list tight (currently ES256 for Supabase)
+        # while automatically tracking any future key rotation Supabase performs.
+        key_alg = matching_key.get("alg")
+        if not key_alg:
+            # Derive alg from kty as a safe fallback (EC→ES256, RSA→RS256)
+            kty = matching_key.get("kty", "")
+            key_alg = "ES256" if kty == "EC" else "RS256"
         claims = jwt.decode(
             token,
             matching_key,
-            algorithms=["RS256", "HS256"],
+            algorithms=[key_alg],
             options={"verify_aud": False},
         )
         user_id: Optional[str] = claims.get("sub")
