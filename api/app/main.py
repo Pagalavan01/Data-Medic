@@ -1,10 +1,13 @@
 from __future__ import annotations
 import io, os, uuid
 from datetime import datetime
+from pathlib import Path
 from dotenv import load_dotenv
 
 # Load .env for local development before any other imports read env vars.
-load_dotenv()
+# Anchor to this file's directory so the correct api/.env is found regardless
+# of which directory uvicorn is launched from.
+load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env")
 
 import pandas as pd
 from fastapi import FastAPI, File, Header, HTTPException, Query, UploadFile

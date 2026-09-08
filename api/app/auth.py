@@ -29,8 +29,14 @@ def _get_jwks() -> dict:
     base_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
     if not base_url:
         raise RuntimeError("SUPABASE_URL must be set.")
-    resp = httpx.get(f"{base_url}/auth/v1/.well-known/jwks.json", timeout=10)
-    resp.raise_for_status()
+    url = f"{base_url}/auth/v1/.well-known/jwks.json"
+    print(f"DIAGNOSTIC: fetching JWKS from {repr(url)}")
+    try:
+        resp = httpx.get(url, timeout=10)
+        resp.raise_for_status()
+    except Exception as exc:
+        print(f"DIAGNOSTIC FAILED: {repr(exc)}")
+        raise
     _jwks = resp.json()
     return _jwks
 
