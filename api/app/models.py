@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 
 class OperationRequest(BaseModel):
     version_id: str
-    operation: Literal['remove_duplicates', 'fill_missing', 'remove_missing_rows', 'normalize_categories', 'convert_type', 'drop_empty_columns']
+    operation: Literal['remove_duplicates', 'fill_missing', 'remove_missing_rows', 'normalize_categories', 'convert_type', 'drop_empty_columns', 'remove_outliers']
     parameters: dict[str, Any] = Field(default_factory=dict)
     mode: Literal['preview', 'apply'] = 'preview'
 

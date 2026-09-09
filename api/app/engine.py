@@ -74,7 +74,7 @@ def fix_plan(item: dict) -> dict:
         'inconsistent_categories': ('normalize_categories', True, False, 'Apply selected category mappings.'),
         'missing_values': ('fill_missing', False, True, 'Choose how to fill or remove missing values.'),
         'type_mismatch': ('convert_type', False, True, 'Choose the target type and review conversion failures.'),
-        'outliers': ('flag_outliers', False, False, 'Outliers are retained and flagged for review.'),
+        'outliers': ('remove_outliers', False, False, 'Remove outlier rows that fall outside the 1.5×IQR range.'),
         'constant_column': ('retain_constant_column', False, False, 'This column is retained; no automatic action is available.'),
     }
     action, auto, required, description = plans.get(kind, ('review', False, False, 'Review this finding.'))
@@ -113,6 +113,12 @@ def transform(df: pd.DataFrame, operation: str, p: dict) -> tuple[pd.DataFrame, 
         elif target == 'text': result[column] = result[column].astype('string')
         else: raise ValueError('Unsupported conversion target.')
     elif operation == 'drop_empty_columns': result = result.dropna(axis=1, how='all')
+    elif operation == 'remove_outliers':
+        if not column or column not in result: raise ValueError('Choose a valid column.')
+        values = pd.to_numeric(result[column], errors='coerce')
+        q1, q3 = values.quantile(.25), values.quantile(.75); iqr = q3 - q1
+        mask = (values < q1 - 1.5 * iqr) | (values > q3 + 1.5 * iqr)
+        result = result[~mask]
     else: raise ValueError('Unsupported cleaning operation.')
     modified = int((before.shape[0]-result.shape[0]) or (before.shape[1]-result.shape[1]) or 0)
     exact_changes = 0
