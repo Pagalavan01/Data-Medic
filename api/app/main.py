@@ -1,5 +1,5 @@
 from __future__ import annotations
-import io, os, uuid
+import io, logging, os, traceback, uuid
 from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
@@ -18,9 +18,39 @@ from .auth import validate_jwt
 from .engine import changed_cells, diagnose, safe, transform
 from .models import BatchFixRequest, OperationRequest
 
+log = logging.getLogger('datamedic')
 app = FastAPI(title='DataMedic API', version='0.1.0')
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv('CORS_ORIGINS','http://localhost:3000').split(','), allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
 MAX_BYTES = int(os.getenv('MAX_UPLOAD_BYTES', 50 * 1024 * 1024))
+
+from fastapi import Request as _Request
+from fastapi.responses import JSONResponse as _JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+
+_TRACE_PATH = Path(__file__).resolve().parent.parent / 'trace.txt'
+
+class _TraceMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: _Request, call_next):
+        import traceback as _tb, time
+        t0 = time.time()
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            elapsed = round((time.time()-t0)*1000)
+            with open(_TRACE_PATH,'a') as f:
+                f.write(f'[CRASH {elapsed}ms] {request.method} {request.url.path} → EXCEPTION: {exc}\n{_tb.format_exc()}\n')
+            raise
+        elapsed = round((time.time()-t0)*1000)
+        with open(_TRACE_PATH,'a') as f:
+            f.write(f'[{response.status_code} {elapsed}ms] {request.method} {request.url.path}\n')
+        return response
+
+app.add_middleware(_TraceMiddleware)
+
+@app.exception_handler(Exception)
+async def _unhandled(req: _Request, exc: Exception):
+    log.error('Unhandled exception: %s\n%s', exc, traceback.format_exc())
+    return _JSONResponse(status_code=500, content={'detail': str(exc) or 'Internal server error.'})
 
 
 def session(x_session_id: str | None = None, authorization: str | None = None) -> str:
@@ -84,7 +114,36 @@ def summary(meta, df, diagnosis=None):
 def operation_preview(before, after, impact):
     changes = changed_cells(before, after)
     impact = {**impact, 'changed_cells': impact.get('exact_changed_cells', 0), 'unchanged_rows': max(0, len(before) - impact['rows_affected'])}
-    return {'impact': impact, 'changes': changes, 'before_rows': [{str(k):safe(v) for k,v in r.items()} for r in before.head(5).to_dict('records')], 'after_rows': [{str(k):safe(v) for k,v in r.items()} for r in after.head(5).to_dict('records')]}
+    # Show only the rows that are actually affected, not an arbitrary head(5).
+    # For operations that modify cell values: find rows where any cell changed.
+    # For operations that remove rows (remove_duplicates, remove_outliers, remove_missing_rows):
+    # show the rows that were dropped from before.
+    common_idx = before.index.intersection(after.index)
+    common_cols = before.columns.intersection(after.columns)
+    if len(common_idx) > 0 and len(common_cols) > 0:
+        b_sub = before.loc[common_idx, common_cols]
+        r_sub = after.loc[common_idx, common_cols]
+        changed_mask = (b_sub != r_sub) & ~(b_sub.isna() & r_sub.isna())
+        changed_row_idx = changed_mask.any(axis=1)
+        changed_before = before.loc[common_idx][changed_row_idx.values]
+        changed_after = after.loc[common_idx][changed_row_idx.values]
+    else:
+        changed_before = before.iloc[:0]  # empty
+        changed_after = after.iloc[:0]
+    # Rows removed from before (not present in after)
+    removed_idx = before.index.difference(after.index)
+    removed_before = before.loc[removed_idx]
+    # Rows added in after (not present in before)
+    added_idx = after.index.difference(before.index)
+    added_after = after.loc[added_idx]
+    # Combine: show cell-changed rows first, then removed/added rows
+    import pandas as pd
+    display_before = pd.concat([changed_before, removed_before]).head(200)
+    display_after = pd.concat([changed_after, added_after]).head(200)
+    # Pad shorter side with empty dicts so lengths match
+    before_rows = [{str(k): safe(v) for k, v in r.items()} for r in display_before.to_dict('records')]
+    after_rows = [{str(k): safe(v) for k, v in r.items()} for r in display_after.to_dict('records')]
+    return {'impact': impact, 'changes': changes, 'columns': [str(c) for c in before.columns], 'before_rows': before_rows, 'after_rows': after_rows}
 
 
 @app.get('/datasets/{dataset_id}')
@@ -101,13 +160,19 @@ def preview(dataset_id: str, offset: int=Query(0,ge=0), limit: int=Query(5,ge=1,
 
 @app.post('/datasets/{dataset_id}/operations')
 def operation(dataset_id: str, request: OperationRequest, x_session_id: str|None=Header(None), authorization: str|None=Header(None)):
-    sid=session(x_session_id, authorization); meta=owned(sid,dataset_id)
-    if request.version_id != meta['active_version_id']: raise HTTPException(409, 'This preview is stale. Refresh before applying.')
-    before=store.frame(sid,dataset_id); after,impact=transform(before,request.operation,request.parameters)
-    preview = operation_preview(before, after, impact)
-    if request.mode == 'preview': return {'mode':'preview','operation':request.operation,'base_version_id':meta['active_version_id'], **preview}
-    new_meta=store.commit(sid,dataset_id,after,{'type':request.operation,'parameters':request.parameters,**impact})
-    return {'mode':'applied','dataset':summary(new_meta,after),'impact':impact}
+    try:
+        sid=session(x_session_id, authorization); meta=owned(sid,dataset_id)
+        if request.version_id != meta['active_version_id']: raise HTTPException(409, 'This preview is stale. Refresh before applying.')
+        before=store.frame(sid,dataset_id); after,impact=transform(before,request.operation,request.parameters)
+        preview = operation_preview(before, after, impact)
+        if request.mode == 'preview': return {'mode':'preview','operation':request.operation,'base_version_id':meta['active_version_id'], **preview}
+        new_meta=store.commit(sid,dataset_id,after,{'type':request.operation,'parameters':request.parameters,**impact})
+        return {'mode':'applied','dataset':summary(new_meta,after),'impact':impact}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.error('operation endpoint error: %s\n%s', exc, traceback.format_exc())
+        raise HTTPException(500, str(exc) or 'Internal server error.')
 
 
 @app.post('/datasets/{dataset_id}/fixes/batch')

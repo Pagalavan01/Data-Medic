@@ -282,9 +282,20 @@ def commit(session_id: str, dataset_id: str, data: pd.DataFrame, operation: dict
             except Exception:
                 pass  # Non-fatal; worst case Storage object is orphaned
 
-        # Delete pruned dataset_versions rows (cascade deletes cleaning_operations)
+        # Delete cleaning_operations first (FK: result_version_id → dataset_versions.id,
+        # no CASCADE in Supabase schema so we must do it manually before deleting versions).
         for vid in versions_to_drop:
-            sb.table("dataset_versions").delete().eq("id", vid).execute()
+            try:
+                sb.table("cleaning_operations").delete().eq("result_version_id", vid).execute()
+            except Exception:
+                pass  # Non-fatal
+
+        # Now delete pruned dataset_versions rows
+        for vid in versions_to_drop:
+            try:
+                sb.table("dataset_versions").delete().eq("id", vid).execute()
+            except Exception:
+                pass  # Non-fatal
 
         # Remove Storage objects in a single batch call (best-effort)
         if paths_to_remove:

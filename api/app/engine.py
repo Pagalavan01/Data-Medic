@@ -99,12 +99,16 @@ def transform(df: pd.DataFrame, operation: str, p: dict) -> tuple[pd.DataFrame, 
             values = s.dropna().mode(); value = values.iloc[0] if len(values) else None
         result[column] = s.fillna(value)
     elif operation == 'normalize_categories':
-        if not column or column not in result: raise ValueError('Choose a valid column.')
         mappings = p.get('mappings')
-        if mappings:
-            mapping = {entry['variant']: entry['canonical'] for entry in mappings if entry.get('enabled', True)}
-            result[column] = result[column].map(lambda x: mapping.get(x, x))
-        else: raise ValueError('Select at least one category variant to map.')
+        if not mappings: raise ValueError('Select at least one category variant to map.')
+        cols_mappings = {}
+        for entry in mappings:
+            if not entry.get('enabled', True): continue
+            c = entry.get('column') or column
+            if not c or c not in result: raise ValueError('Choose a valid column.')
+            cols_mappings.setdefault(c, {})[entry['variant']] = entry['canonical']
+        for c, mapping in cols_mappings.items():
+            result[c] = result[c].map(lambda x: mapping.get(x, x))
     elif operation == 'convert_type':
         if not column or column not in result: raise ValueError('Choose a valid column.')
         target = p.get('target', 'numeric')
