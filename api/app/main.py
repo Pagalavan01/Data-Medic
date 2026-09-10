@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from . import store
 from .auth import validate_jwt
 from .engine import changed_cells, diagnose, safe, transform
-from .models import BatchFixRequest, OperationRequest
+from .models import BatchFixRequest, GotoRequest, OperationRequest
 
 log = logging.getLogger('datamedic')
 app = FastAPI(title='DataMedic API', version='0.1.0')
@@ -108,7 +108,10 @@ def summary(meta, df, diagnosis=None):
     flat_history = []
     for step in meta['history'][:meta['cursor']]:
         flat_history.extend(step if isinstance(step, list) else [step])
-    return {'id':meta['id'], 'filename':meta['filename'], 'created_at':meta['created_at'], 'row_count':len(df), 'column_count':len(df.columns), 'active_version_id':meta['active_version_id'], 'can_undo':meta['cursor']>0, 'can_redo':meta['cursor']<len(meta['versions'])-1, 'history':flat_history, **diagnosis}
+    flat_redo = []
+    for step in meta['history'][meta['cursor']:]:
+        flat_redo.extend(step if isinstance(step, list) else [step])
+    return {'id':meta['id'], 'filename':meta['filename'], 'created_at':meta['created_at'], 'row_count':len(df), 'column_count':len(df.columns), 'active_version_id':meta['active_version_id'], 'can_undo':meta['cursor']>0, 'can_redo':meta['cursor']<len(meta['versions'])-1, 'history':flat_history, 'redo_history':flat_redo, **diagnosis}
 
 
 def operation_preview(before, after, impact):
@@ -210,6 +213,14 @@ def undo(dataset_id: str, x_session_id: str|None=Header(None), authorization: st
 def redo(dataset_id: str, x_session_id: str|None=Header(None), authorization: str|None=Header(None)):
     sid=session(x_session_id, authorization)
     try: meta=store.move(sid,dataset_id,1)
+    except ValueError as e: raise HTTPException(409,str(e))
+    return summary(meta,store.frame(sid,dataset_id))
+
+
+@app.post('/datasets/{dataset_id}/goto')
+def goto_version(dataset_id: str, request: GotoRequest, x_session_id: str|None=Header(None), authorization: str|None=Header(None)):
+    sid=session(x_session_id, authorization)
+    try: meta=store.goto(sid,dataset_id,request.version_id)
     except ValueError as e: raise HTTPException(409,str(e))
     return summary(meta,store.frame(sid,dataset_id))
 

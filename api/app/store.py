@@ -370,6 +370,24 @@ def move(session_id: str, dataset_id: str, direction: int) -> dict:
     return meta
 
 
+def goto(session_id: str, dataset_id: str, version_id: str) -> dict:
+    """Jump directly to any version by its ID.
+
+    Validates the version belongs to this dataset and owner, then
+    updates active_version_id. Used for per-item undo/redo.
+    Raises ValueError if the version is not found.
+    """
+    meta = read_meta(session_id, dataset_id)
+    if version_id not in meta["versions"]:
+        raise ValueError("Version not found for this dataset.")
+    _sb().table("dataset_sessions").update({
+        "active_version_id": version_id,
+    }).eq("id", dataset_id).eq("owner_id", session_id).execute()
+    meta["cursor"] = meta["versions"].index(version_id)
+    meta["active_version_id"] = version_id
+    return meta
+
+
 def delete_session(session_id: str) -> None:
     """Delete all datasets owned by this session, including Storage files.
 

@@ -12,6 +12,10 @@ class BatchFixRequest(BaseModel):
     fixes: list[dict[str, Any]] = Field(default_factory=list)
     mode: Literal['preview', 'apply'] = 'preview'
 
+class GotoRequest(BaseModel):
+    version_id: str
+
+
 class PageResponse(BaseModel):
     columns: list[str]
     rows: list[dict[str, Any]]
