@@ -123,6 +123,8 @@ def transform(df: pd.DataFrame, operation: str, p: dict) -> tuple[pd.DataFrame, 
         q1, q3 = values.quantile(.25), values.quantile(.75); iqr = q3 - q1
         mask = (values < q1 - 1.5 * iqr) | (values > q3 + 1.5 * iqr)
         result = result[~mask]
+    elif operation == 'dismiss_issue':
+        pass
     else: raise ValueError('Unsupported cleaning operation.')
     modified = int((before.shape[0]-result.shape[0]) or (before.shape[1]-result.shape[1]) or 0)
     exact_changes = 0

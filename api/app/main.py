@@ -111,7 +111,7 @@ def summary(meta, df, diagnosis=None):
     flat_redo = []
     for step in meta['history'][meta['cursor']:]:
         flat_redo.extend(step if isinstance(step, list) else [step])
-    return {'id':meta['id'], 'filename':meta['filename'], 'created_at':meta['created_at'], 'row_count':len(df), 'column_count':len(df.columns), 'active_version_id':meta['active_version_id'], 'can_undo':meta['cursor']>0, 'can_redo':meta['cursor']<len(meta['versions'])-1, 'history':flat_history, 'redo_history':flat_redo, **diagnosis}
+    return {'id':meta['id'], 'filename':meta['filename'], 'created_at':meta['created_at'], 'row_count':len(df), 'column_count':len(df.columns), 'active_version_id':meta['active_version_id'], 'original_version_id':meta.get('original_version_id'), 'can_undo':meta['cursor']>0, 'can_redo':meta['cursor']<len(meta['versions'])-1, 'history':flat_history, 'redo_history':flat_redo, **diagnosis}
 
 
 def operation_preview(before, after, impact):
